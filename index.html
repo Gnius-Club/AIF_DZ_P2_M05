@@ -1,953 +1,219 @@
 <!DOCTYPE html>
-<html lang="es" translate="no">
+<html lang="es">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-<meta name="theme-color" content="#0b1020" />
-<title>Astro-Navegantes: Exploradores de la Web-Galaxia</title>
-<!--
-  Juego de una sola página. Funciona sin conexión tras la primera carga.
-  Compatible con navegadores modernos (desktop/tablet).
-  Accesible para niños de 2° de primaria.
-  
-  Autor: (Tu nombre)
-  Requisitos cubiertos:
-  - SPA en un único archivo HTML con <style> y <script>
-  - Service Worker generado por Blob para modo offline
-  - Narrativa y mecánicas solicitadas
-  - Accesibilidad: ARIA, alto contraste, tipografía clara, soporte teclado
-  - Voz en off para textos (SpeechSynthesis)
-  - Código comentado con funciones clave:
-      mostrarPlaneta(), escanear(), decidir(), aplicarFeedback(), actualizarEscudo()
--->
-<style>
-  :root{
-    --bg:#0b1020;            /* espacio profundo */
-    --panel:#121a39;         /* panel oscuro */
-    --panel-2:#0f1530;
-    --neon:#5ee7ff;          /* cian */
-    --ok:#2dd36f;            /* verde señal */
-    --bad:#ff4d4f;           /* rojo alerta */
-    --warn:#ffd166;          /* ámbar */
-    --text:#f5fbff;          /* blanco suave */
-    --muted:#c6d6ff;         /* azul claro */
-    --accent:#7c5cff;        /* violeta */
-  }
-  *{box-sizing:border-box}
-  html,body{height:100%}
-  body{
-    margin:0;
-    font-family: ui-rounded, system-ui, -apple-system, "Rubik", "Nunito", "Poppins", sans-serif;
-    background: radial-gradient(1200px 800px at 70% 10%, #16204c 0%, var(--bg) 55%) fixed, var(--bg);
-    color:var(--text);
-    overflow:hidden;
-  }
-  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-  .app{
-    display:grid;
-    grid-template-columns: 320px 1fr 320px;
-    grid-template-rows: auto 1fr auto;
-    grid-template-areas:
-      "hud hud hud"
-      "left stage right"
-      "footer footer footer";
-    height:100%;
-    gap:10px;
-    padding:10px;
-  }
-  header.hud{
-    grid-area:hud;
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:10px;
-    padding:8px 12px;
-    background:linear-gradient(180deg,var(--panel),var(--panel-2));
-    border:1px solid #2b3870;
-    border-radius:14px;
-    box-shadow:0 8px 24px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.06);
-  }
-  .badge{
-    background: linear-gradient(90deg, #1a2a6c, #b21f1f, #fdbb2d);
-    -webkit-background-clip:text;background-clip:text;color:transparent;
-    font-weight:800; letter-spacing:.5px;
-  }
-  .power-phrase{
-    font-weight:700; color:var(--neon);
-    text-shadow:0 0 12px rgba(94,231,255,.35);
-  }
-  .meter{
-    display:flex;align-items:center;gap:8px;
-  }
-  .bar{
-    width:180px;height:14px;background:#0a1230;border-radius:999px;position:relative;overflow:hidden;border:1px solid #2b3870;
-  }
-  .bar>i{
-    display:block;height:100%;width:70%;background:linear-gradient(90deg, #19c37d, #18a558);
-    transition:width .3s ease;
-  }
-  .counter{
-    display:flex;gap:8px;align-items:center;
-    padding:6px 10px;border-radius:10px;background:#0d1740;border:1px solid #2b3870;min-width:120px;justify-content:center;
-  }
-  .counter i{font-style:normal}
-  .left, .right{
-    background:linear-gradient(180deg,var(--panel),var(--panel-2));
-    border:1px solid #2b3870;border-radius:14px;padding:10px;overflow:auto;
-  }
-  .left{grid-area:left}
-  .right{grid-area:right}
-  .stage{
-    grid-area:stage;
-    position:relative;
-    background:
-      radial-gradient(800px 300px at 50% 100%, rgba(124,92,255,.25), transparent 60%),
-      linear-gradient(180deg,var(--panel) 0%, var(--panel-2) 100%);
-    border:1px solid #2b3870;border-radius:14px;overflow:hidden;
-  }
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Astro-Navegantes: Exploradores de la Web-Galaxia</title>
+    <style>
+        /* --- ESTILOS GENERALES Y FUENTES --- */
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;700&display=swap');
 
-  /* Estrellas */
-  .stars, .stars2, .stars3{
-    position:absolute; inset:0; background-repeat:repeat; pointer-events:none; opacity:.9;
-  }
-  .stars{ background-image: radial-gradient(2px 2px at 20px 30px,#b9d3ff55,transparent 50%), radial-gradient(1px 1px at 50px 80px,#ffffff55,transparent 50%); background-size:200px 200px;}
-  .stars2{ background-image: radial-gradient(1.5px 1.5px at 60px 40px,#b9d3ff55,transparent 50%), radial-gradient(1px 1px at 90px 10px,#ffffff55,transparent 50%); background-size:240px 240px; animation: drift 90s linear infinite;}
-  .stars3{ background-image: radial-gradient(1px 1px at 10px 90px,#b9d3ff55,transparent 50%), radial-gradient(1px 1px at 120px 70px,#ffffff55,transparent 50%); background-size:300px 300px; animation: drift 160s linear infinite reverse;}
-  @keyframes drift{from{background-position:0 0} to{background-position:-10000px 10000px}}
+        :root {
+            --color-azul-oscuro: #0c0a3e;
+            --color-azul-medio: #1a185c;
+            --color-morado: #4a1c70;
+            --color-blanco: #f0f0f0;
+            --color-amarillo: #ffdd4a;
+            --color-verde: #33ff99;
+            --color-rojo: #ff4d4d;
+            --color-cyan: #00ffff;
+        }
 
-  /* Planeta y nave */
-  .planet-wrap{
-    position:absolute; left:50%; top:50%; transform:translate(-50%,-55%);
-    width:420px;height:420px; display:grid; place-items:center; pointer-events:none;
-  }
-  .planet{
-    width:360px;height:360px;border-radius:50%;
-    background:
-      radial-gradient(circle at 30% 30%, rgba(255,255,255,.25), transparent 40%),
-      radial-gradient(circle at 70% 70%, rgba(124,92,255,.35), transparent 60%),
-      radial-gradient(circle at 50% 50%, #3a2a75, #241a4f 60%, #120d2a 100%);
-    box-shadow: inset -30px -30px 60px rgba(0,0,0,.5), 0 0 80px rgba(124,92,255,.35);
-    position:relative;
-  }
-  .planet:after{
-    content:""; position:absolute; inset:-15px; border-radius:50%;
-    background:radial-gradient(120px 40px at 50% 10%, rgba(255,255,255,.08), transparent 50%);
-    filter:blur(2px);
-  }
-  .ring{
-    position:absolute; width:520px;height:120px; border:10px solid rgba(94,231,255,.2);
-    border-left-color:transparent;border-right-color:transparent;border-radius:50%; transform:rotate(12deg);
-    filter:drop-shadow(0 0 18px rgba(94,231,255,.25));
-  }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
 
-  .ship{
-    position:absolute; right:8%; top:35%;
-    width:140px; height:80px; transform:translate(0,0);
-    filter: drop-shadow(0 6px 12px rgba(0,0,0,.6));
-  }
-  .ship svg{width:100%; height:100%}
-  .ship.thrust svg #flame{animation: flame .25s linear infinite}
-  @keyframes flame{
-    0%{transform:scaleY(1); opacity:.9}
-    50%{transform:scaleY(1.2); opacity:.6}
-    100%{transform:scaleY(.9); opacity:.9}
-  }
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background-color: var(--color-azul-oscuro);
+            color: var(--color-blanco);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            text-align: center;
+        }
 
-  /* Panel de control (acciones) */
-  .controls{
-    position:absolute; left:50%; bottom:14px; transform:translateX(-50%);
-    display:flex; gap:10px; flex-wrap:wrap; justify-content:center;
-  }
-  button.btn{
-    --glow: rgba(94,231,255,.35);
-    background: linear-gradient(180deg, #1a2a6c 0%, #101a49 100%);
-    border:1px solid #3950b8;
-    border-bottom-color:#2b3ea0;
-    color:var(--text);
-    padding:12px 16px; border-radius:14px; font-size:16px; font-weight:800;
-    letter-spacing:.2px; text-shadow:0 1px 0 #000;
-    box-shadow: 0 6px 22px rgba(0,0,0,.45), 0 0 0 0 var(--glow);
-    transition:transform .08s ease, box-shadow .2s ease, background .2s ease, filter .2s ease;
-    cursor:pointer;
-  }
-  button.btn:hover{ box-shadow:0 6px 22px rgba(0,0,0,.45), 0 0 0 8px var(--glow); filter:brightness(1.05)}
-  button.primary{ background:linear-gradient(180deg,#2563eb,#1e40af); border-color:#3b82f6 }
-  button.good{ background:linear-gradient(180deg,#0f9d58,#0b7d46); border-color:#19c37d }
-  button.bad{ background:linear-gradient(180deg,#c81d25,#97161b); border-color:#ff4d4f }
-  button.warn{ background:linear-gradient(180deg,#d97706,#a16207); border-color:#ffd166 }
-  button:active{ transform:translateY(1px) scale(.98)}
+        #game-container {
+            width: 100%; max-width: 1000px; height: 95vh; max-height: 700px;
+            background: radial-gradient(circle, var(--color-azul-medio) 0%, var(--color-azul-oscuro) 100%);
+            border-radius: 20px; border: 3px solid var(--color-cyan);
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.5);
+            position: relative; display: flex; flex-direction: column; overflow: hidden;
+        }
 
-  .data-card{
-    background:linear-gradient(180deg,#0e1740,#0b1333);
-    border:1px solid #2b3870;border-radius:12px;padding:10px; margin-bottom:10px;
-  }
-  .data-row{
-    display:flex; align-items:center; justify-content:space-between;
-    padding:8px 10px; border-radius:10px;
-    background:#0b1333; border:1px dashed #33428b; margin-bottom:6px;
-  }
-  .pill{ padding:4px 8px; border-radius:999px; font-weight:800; font-size:12px}
-  .pill.ok{ background:#092517; color:#8ef0bf; border:1px solid #19c37d}
-  .pill.bad{ background:#2a0c0d; color:#ffc2c3; border:1px solid #ff4d4f}
-  .pill.warn{ background:#2a2009; color:#ffe4a3; border:1px solid #ffd166}
-  .legend{
-    display:grid; gap:8px; font-size:14px; color:var(--muted);
-  }
+        .screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(12, 10, 62, 0.9); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; padding: 2rem;
+            z-index: 100; transition: opacity 0.5s ease;
+        }
 
-  .codi{
-    position:sticky; top:0;
-    display:flex; gap:10px; align-items:flex-start;
-    padding:10px; background:#0b1333; border:1px solid #2b3870; border-radius:12px; margin-bottom:10px;
-  }
-  .codi-avatar{
-    width:64px;height:64px; border-radius:12px; background: radial-gradient(circle at 30% 30%, #75f7ff, #3c7aff);
-    display:grid; place-items:center; box-shadow:0 6px 18px rgba(0,0,0,.3);
-  }
-  .codi-avatar svg{width:44px;height:44px}
-  .codi p{margin:.25rem 0}
+        .screen h1 { font-size: 2.5rem; color: var(--color-amarillo); text-shadow: 2px 2px 5px var(--color-morado); margin-bottom: 1rem; }
+        .screen h2 { font-size: 2rem; margin-bottom: 1rem; }
+        .screen p { max-width: 600px; margin-bottom: 1.5rem; line-height: 1.6; }
+        .screen .briefing-rules { display: flex; flex-direction: column; gap: 0.5rem; text-align: left; margin-bottom: 1.5rem; background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 10px; }
+        .screen .briefing-rules span { font-weight: bold; }
+        .screen .green { color: var(--color-verde); }
+        .screen .red { color: var(--color-rojo); }
 
-  .ficha-title{font-weight:800; color:var(--neon); margin:6px 0 2px}
-  .hint{
-    font-size:13px; color:var(--muted)
-  }
+        .hidden { opacity: 0; pointer-events: none; }
 
-  .footer{
-    grid-area:footer; text-align:center; font-size:14px; color:var(--muted);
-    padding:4px 0;
-  }
+        .btn {
+            font-family: 'Fredoka', sans-serif; font-size: 1.2rem; padding: 12px 25px;
+            border: none; border-radius: 50px; cursor: pointer; transition: all 0.2s ease;
+            font-weight: bold; box-shadow: 0 4px 0px rgba(0,0,0,0.3); position: relative; top: 0;
+        }
+        .btn:active { box-shadow: none; top: 4px; }
+        .btn-primary { background-color: var(--color-amarillo); color: var(--color-azul-oscuro); }
+        .btn-primary:hover { background-color: #ffe97f; }
+        .btn-action { background-color: var(--color-cyan); color: var(--color-azul-oscuro); display: flex; align-items: center; gap: 10px; }
+        .btn-action:hover { background-color: #6effff; }
+        .btn-action:disabled { background-color: #555; color: #999; cursor: not-allowed; opacity: 0.7; box-shadow: none; top: 0; }
+        #alert-btn { position: absolute; top: 15px; right: 15px; background-color: var(--color-rojo); color: var(--color-blanco); z-index: 50; }
+        #alert-btn:hover { background-color: #ff7070; }
 
-  /* Overlays */
-  .overlay{
-    position:absolute; inset:0; background:rgba(6,8,18,.75);
-    display:none; align-items:center; justify-content:center; z-index:20;
-  }
-  .overlay.active{display:flex}
-  .modal{
-    width:min(720px,92vw); background:linear-gradient(180deg,#101942,#0b1333); border:1px solid #2b3870; border-radius:16px;
-    padding:18px; box-shadow:0 30px 90px rgba(0,0,0,.6);
-  }
-  .modal h2{margin:.2rem 0 0.5rem}
-  .grid2{display:grid; grid-template-columns: 1fr 1fr; gap:12px}
-  .kbd{font-family:ui-monospace, SFMono-Regular, Menlo, monospace; background:#0b1333;border:1px solid #2b3870;border-bottom-color:#1b2a70;padding:2px 6px;border-radius:6px}
-  .center{ text-align:center }
-  .medal{
-    display:grid; place-items:center; gap:8px; padding:14px; border-radius:14px; background:#0b1333; border:1px solid #2b3870;
-  }
+        #game-view { flex-grow: 1; position: relative; }
+        #space-background { position: absolute; width: 100%; height: 100%; }
+        .star { position: absolute; background-color: white; border-radius: 50%; animation: twinkle 2s infinite alternate; }
+        #spaceship { position: absolute; bottom: 10%; left: 15%; font-size: 5rem; transform: rotate(-30deg); animation: ship-hover 3s ease-in-out infinite; transition: transform 0.5s ease; user-select: none; }
+        #planet-display { position: absolute; top: 50%; right: 15%; width: 200px; height: 200px; background: radial-gradient(circle, #ffcc00, #ff6600); border-radius: 50%; transform: translateY(-50%); box-shadow: inset -20px -20px 40px rgba(0,0,0,0.3); transition: all 0.5s ease; }
 
-  /* Mini-juego de pop-ups (en caso de error) */
-  .attack-area{
-    position:absolute; inset:0; overflow:hidden; border-radius:14px; z-index:25; pointer-events:none;
-  }
-  .popup{
-    position:absolute; width:200px; background:#19234f; border:2px solid #ff4d4f; border-radius:10px;
-    box-shadow:0 10px 30px rgba(0,0,0,.6); color:#ffd1d2; pointer-events:auto;
-    animation: fall 6s linear forwards;
-  }
-  .popup .title{
-    display:flex; justify-content:space-between; align-items:center; background:#97161b; color:white; padding:6px 8px; border-radius:8px 8px 0 0; font-weight:800;
-  }
-  .popup .body{ padding:8px 10px; color:#ffe9e9; font-size:14px}
-  .popup .close{
-    background:#ff4d4f; border:none; color:white; font-weight:900; width:24px;height:24px;border-radius:6px; cursor:pointer;
-  }
-  @keyframes fall{ from{transform:translateY(-120px)} to{transform:translateY(120vh)} }
-
-  /* Tooltips simples */
-  [data-tip]{ position:relative}
-  [data-tip]:hover::after{
-    content:attr(data-tip); position:absolute; bottom:calc(100% + 8px); left:50%; transform:translateX(-50%);
-    background:#0b1333; color:var(--text); border:1px solid #2b3870; padding:6px 8px; border-radius:8px; white-space:nowrap; font-size:12px;
-    box-shadow:0 8px 24px rgba(0,0,0,.35);
-  }
-
-  /* Scrollbars (alto contraste pero discretas) */
-  .left::-webkit-scrollbar, .right::-webkit-scrollbar{height:10px;width:10px}
-  .left::-webkit-scrollbar-thumb, .right::-webkit-scrollbar-thumb{background:#394a9c;border-radius:10px}
-
-  /* Estado de enfoque accesible */
-  :focus-visible{ outline:3px solid #7c5cff; outline-offset:2px; border-radius:8px}
-</style>
+        #hud { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; background: rgba(0,0,0,0.3); border-bottom: 2px solid var(--color-cyan); }
+        #shield-status { width: 200px; }
+        #shield-status label { display: block; margin-bottom: 5px; font-weight: bold; }
+        #shield-bar-container { width: 100%; height: 20px; background-color: #333; border-radius: 10px; border: 2px solid var(--color-blanco); overflow: hidden; }
+        #shield-bar { width: 100%; height: 100%; background-color: var(--color-verde); border-radius: 8px; transition: width 0.5s ease, background-color 0.5s ease; }
+        #control-panel { display: flex; justify-content: center; align-items: stretch; gap: 20px; padding: 20px; background: rgba(0,0,0,0.4); border-top: 2px solid var(--color-cyan); }
+        #data-card { background: var(--color-azul-medio); border: 2px solid var(--color-cyan); border-radius: 15px; padding: 15px; width: 350px; color: var(--color-blanco); opacity: 0; transition: opacity 0.5s ease; }
+        #data-card.visible { opacity: 1; }
+        #data-card h3 { color: var(--color-amarillo); margin-bottom: 10px; }
+        .data-point { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 1.1rem; }
+        .data-point span:first-child { font-weight: bold; }
+        #action-buttons { display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+        
+        #feedback-overlay { z-index: 110; }
+        #feedback-box { background: var(--color-azul-medio); padding: 30px; border-radius: 20px; border: 3px solid var(--color-cyan); width: 90%; max-width: 500px; text-align: center; transform: scale(0.5); transition: transform 0.3s ease-out; }
+        #feedback-overlay:not(.hidden) #feedback-box { transform: scale(1); }
+        #feedback-text { font-size: 1.4rem; margin-bottom: 20px; }
+        @keyframes ship-hover { 0%, 100% { transform: translateY(0) rotate(-30deg); } 50% { transform: translateY(-15px) rotate(-30deg); } }
+        @keyframes twinkle { from { opacity: 0.5; } to { opacity: 1; } }
+        
+        #minigame-overlay { z-index: 105; }
+        #minigame-canvas { background: #000010; border: 2px solid var(--color-rojo); border-radius: 10px; cursor: none; }
+        #minigame-info { position: absolute; top: 20px; width: 100%; text-align: center; }
+        #minigame-info h3 { font-size: 2rem; color: var(--color-rojo); text-shadow: 0 0 10px var(--color-rojo); }
+        #minigame-timer { font-size: 3rem; color: var(--color-amarillo); }
+    </style>
 </head>
 <body>
-<div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-<div class="app" role="application" aria-label="Astro-Navegantes: Exploradores de la Web-Galaxia">
-  <!-- HUD superior -->
-  <header class="hud" aria-label="Indicadores de misión">
-    <div class="meter" aria-label="Energía del escudo">
-      <img alt="Escudo" src="data:image/svg+xml;utf8,<?xml version='1.0'?><svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24' fill='%235ee7ff'><path d='M12 2l7 3v6c0 5-3.4 9.3-7 11-3.6-1.7-7-6-7-11V5l7-3z'/></svg>" />
-      <div class="bar" aria-hidden="true"><i id="shieldFill" style="width:100%"></i></div>
-      <span id="shieldPct" aria-label="Porcentaje de energía">100%</span>
-    </div>
-    <div class="counter" aria-label="Cristales de conocimiento">
-      <img alt="" src="data:image/svg+xml;utf8,<?xml version='1.0'?><svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='%23ffd166'><path d='M12 2l3.5 4.5L12 11 8.5 6.5 12 2zm6.5 6.5L22 13l-4 9-6-4.5 6.5-9zM2 13l3.5-4.5L12 11 8 22l-6-9z'/></svg>">
-      <strong id="crystals">0</strong>
-    </div>
-    <div class="counter" aria-label="Planetas restantes">
-      <img alt="" src="data:image/svg+xml;utf8,<?xml version='1.0'?><svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='%237c5cff'><path d='M12 3a9 9 0 100 18 9 9 0 000-18zm0 2a7 7 0 110 14A7 7 0 0112 5z'/></svg>">
-      <span><strong id="progress">0</strong>/<span id="total">0</span></span>
-    </div>
-    <div class="badge" aria-hidden="true">Astro-Navegantes</div>
-    <div>
-      <label style="font-size:13px; color:var(--muted); display:flex; align-items:center; gap:6px">
-        <input id="voiceToggle" type="checkbox" checked aria-label="Activar voz en off" />
-        Voz en off
-      </label>
-    </div>
-  </header>
-
-  <!-- Panel izquierdo: CODI + Briefing -->
-  <aside class="left" aria-label="Briefing y guía de CODI">
-    <div class="codi" role="group" aria-label="Robot CODI">
-      <div class="codi-avatar" aria-hidden="true">
-        <!-- carita robot -->
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-          <rect x="8" y="10" width="48" height="44" rx="10" fill="#0af" />
-          <rect x="14" y="18" width="36" height="20" rx="6" fill="#002" />
-          <circle cx="26" cy="28" r="5" fill="#7c5cff"/>
-          <circle cx="42" cy="28" r="5" fill="#7c5cff"/>
-          <rect x="24" y="42" width="16" height="4" rx="2" fill="#fff"/>
-        </svg>
-      </div>
-      <div>
-        <h3 style="margin:.2rem 0">CODI:</h3>
-        <p id="codiText" aria-live="polite">¡Bienvenido, Capitán! Yo soy CODI, tu guía. Juntos exploraremos la Web-Galaxia y aprenderemos a detectar señales de seguridad.</p>
-        <p class="power-phrase">“¡Observar, escanear y pensar, es el secreto para navegar!”</p>
-      </div>
-    </div>
-
-    <div class="data-card" role="region" aria-label="Entrenamiento inicial">
-      <h4 class="ficha-title">Entrenamiento inicial (Briefing)</h4>
-      <div class="legend">
-        <div class="data-row"><strong>Señal Verde 1</strong> <span class="pill ok">Dominio conocido y correcto → seguro</span></div>
-        <div class="data-row"><strong>Señal Roja 1</strong> <span class="pill bad">Nombre mal escrito o sospechoso → peligro</span></div>
-        <div class="data-row"><strong>Señal Verde 2</strong> <span class="pill ok">Candado presente → conexión segura</span></div>
-        <div class="data-row"><strong>Señal Roja 2</strong> <span class="pill bad">Sin candado → información vulnerable</span></div>
-        <div class="data-row"><strong>Señal Verde 3</strong> <span class="pill ok">Sin pop-ups → entorno limpio</span></div>
-        <div class="data-row"><strong>Señal Roja 3</strong> <span class="pill bad">Pop-ups presentes → trampa o virus</span></div>
-        <div class="data-row"><strong>Regla</strong> <span class="pill warn">Si hay <u>una sola</u> Señal Roja, no aterrices y reporta.</span></div>
-      </div>
-    </div>
-
-    <div class="data-card" role="region" aria-label="Atajos de teclado">
-      <h4 class="ficha-title">Controles / Teclas</h4>
-      <p class="hint">Escanear <span class="kbd">S</span> · Aterrizar <span class="kbd">L</span> · Peligroso <span class="kbd">X</span> · Alerta <span class="kbd">A</span></p>
-    </div>
-  </aside>
-
-  <!-- Escena central -->
-  <main class="stage" aria-label="Vista principal: Nave y planeta">
-    <div class="stars"></div><div class="stars2"></div><div class="stars3"></div>
-    <div class="planet-wrap" aria-hidden="true">
-      <div class="ring"></div>
-      <div class="planet" id="planet"></div>
-    </div>
-    <div class="ship" aria-label="Nave 'La Curiosidad' en órbita">
-      <!-- nave SVG -->
-      <svg viewBox="0 0 200 120" aria-hidden="true">
-        <defs>
-          <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#8ec5ff"/>
-            <stop offset="1" stop-color="#325dff"/>
-          </linearGradient>
-        </defs>
-        <ellipse cx="90" cy="65" rx="70" ry="28" fill="url(#hull)" stroke="#0b2466" stroke-width="3"/>
-        <ellipse cx="110" cy="55" rx="40" ry="22" fill="#9ff" opacity=".75" stroke="#2b8" stroke-width="2"/>
-        <path d="M155 65 L190 65 L175 80 L155 80 Z" fill="#182a6c"/>
-        <circle id="flame" cx="190" cy="72" r="10" fill="#ffa84d"/>
-      </svg>
-    </div>
-
-    <!-- Panel de control inferior -->
-    <div class="controls" role="group" aria-label="Panel de control">
-      <button id="scanBtn" class="btn primary" data-tip="Escanear el planeta (S)" aria-describedby="live">🔍 Escanear Planeta</button>
-      <button id="landBtn" class="btn good" data-tip="Aterrizar si es seguro (L)" disabled>✅ Aterrizar</button>
-      <button id="dangerBtn" class="btn bad" data-tip="Marcar como peligroso (X)" disabled>❌ Peligroso</button>
-      <button id="alertBtn" class="btn warn" data-tip="Pedir ayuda si hay duda (A)" disabled>🚨 Alerta</button>
-    </div>
-
-    <!-- Overlay Ficha de Datos -->
-    <div id="fichaOverlay" class="overlay" aria-modal="true" role="dialog" aria-labelledby="fichaTitle">
-      <div class="modal">
-        <h2 id="fichaTitle">Ficha de Datos del Planeta</h2>
-        <div id="fichaBody"></div>
-        <div class="center" style="margin-top:8px">
-          <button class="btn" id="closeFicha">Cerrar</button>
+    <main id="game-container" role="main" aria-labelledby="game-title">
+        <div id="intro-screen" class="screen">
+            <h1 id="game-title">Astro-Navegantes</h1><h2>🚀 Exploradores de la Web-Galaxia 🌌</h2>
+            <p>¡Hola, Capitán! Soy CODI, tu robot guía. Nuestra misión es explorar la Web-Galaxia en busca de "Planetas de Contenido" seguros. ¡Pero cuidado! Los Piratas Robadatos han creado planetas trampa.</p>
+            <p><strong>Tu misión:</strong> Usa el escáner para revisar cada planeta y decidir si es seguro aterrizar. Recuerda nuestras reglas:</p>
+            <div class="briefing-rules" aria-label="Reglas de Navegación Segura"><p><span class="green">Señal Verde ✅:</span> Dominio conocido, candado 🔒 y sin pop-ups.</p><p><span class="red">Señal Roja ❌:</span> Dominio raro, sin candado, o con pop-ups sospechosos.</p><p><strong>Regla de Oro:</strong> Si ves UNA SOLA señal roja, ¡no aterrices y marca el planeta como peligroso!</p></div>
+            <p>¡Buena suerte, Capitán! ¡El universo del conocimiento te espera!</p><button id="start-btn" class="btn btn-primary">¡Comenzar Misión!</button>
         </div>
-      </div>
-    </div>
-
-    <!-- Overlay Resultado / Feedback -->
-    <div id="resultOverlay" class="overlay" aria-modal="true" role="dialog" aria-labelledby="resultTitle">
-      <div class="modal">
-        <h2 id="resultTitle">Resultado</h2>
-        <div id="resultBody"></div>
-        <div class="center" style="margin-top:8px">
-          <button class="btn" id="nextBtn">Continuar</button>
+        <div id="game-view" class="hidden"><div id="space-background"></div><div id="spaceship" role="img" aria-label="Nave espacial La Curiosidad">🚀</div><div id="planet-display" role="img" aria-label="Un planeta por explorar"></div><button id="alert-btn" class="btn" aria-label="Pedir ayuda a CODI">🚨 Ayuda</button></div>
+        <div id="ui-container" class="hidden">
+            <div id="hud"><div id="shield-status" aria-live="polite"><label for="shield-bar-container">Energía del Escudo</label><div id="shield-bar-container"><div id="shield-bar"></div></div></div><div id="progress-status" aria-live="polite"><h3>Planetas Analizados: <span id="progress-counter">0 / 0</span></h3></div></div>
+            <div id="control-panel"><button id="scan-btn" class="btn btn-action" aria-label="Escanear el planeta actual">🔍 Escanear Planeta</button><div id="data-card" aria-live="polite"><h3>Ficha de Datos del Planeta</h3><div class="data-point"><span>Dominio:</span><span id="domain-data">---</span></div><div class="data-point"><span>Conexión Segura (Candado):</span><span id="lock-data">---</span></div><div class="data-point"><span>Pop-ups Detectados:</span><span id="popup-data">---</span></div></div><div id="action-buttons"><button id="land-btn" class="btn btn-action" disabled>✅ Aterrizar</button><button id="mark-danger-btn" class="btn btn-action" disabled>❌ Marcar Peligroso</button></div></div>
         </div>
-      </div>
-    </div>
-
-    <!-- Mini-juego de ataque de pop-ups -->
-    <div id="attackArea" class="attack-area" aria-hidden="true"></div>
-
-    <!-- Overlay Victoria/Derrota -->
-    <div id="endOverlay" class="overlay" aria-modal="true" role="dialog" aria-labelledby="endTitle">
-      <div class="modal">
-        <h2 id="endTitle">¡Misión completada!</h2>
-        <div id="endBody"></div>
-        <div class="center" style="margin-top:8px">
-          <button class="btn" onclick="location.reload()">Jugar de nuevo</button>
-        </div>
-      </div>
-    </div>
-  </main>
-
-  <!-- Panel derecho: Ficha resumida siempre visible -->
-  <aside class="right" aria-label="Ficha rápida del planeta">
-    <div class="data-card" role="region" aria-label="Estado del planeta">
-      <h4 class="ficha-title">Ficha rápida</h4>
-      <div class="data-row"><span>Dominio / Nombre</span><span id="dominioTxt" class="pill">—</span></div>
-      <div class="data-row"><span>Candado</span><span id="candadoTxt" class="pill">—</span></div>
-      <div class="data-row"><span>Pop-ups detectados</span><span id="popTxt" class="pill">—</span></div>
-      <p class="hint">Usa <strong>Escanear</strong> para revelar datos del planeta.</p>
-    </div>
-
-    <div class="data-card" role="region" aria-label="Consejos rápidos">
-      <h4 class="ficha-title">Consejos de CODI</h4>
-      <ul>
-        <li>Si ves <strong>una sola señal roja</strong> → no aterrices.</li>
-        <li>Dominios mal escritos suelen ser <strong>engaños</strong>.</li>
-        <li>El <strong>candado</strong> es buena señal, pero no garantiza todo.</li>
-        <li>Los <strong>pop-ups</strong> pueden ocultar trampas de piratas.</li>
-      </ul>
-    </div>
-  </aside>
-
-  <footer class="footer" aria-hidden="true">
-    © Web-Galaxia • Nave “La Curiosidad” • Guía: CODI • Mantén tus datos a salvo
-  </footer>
-</div>
-
-<script>
-/* ==============================
-   Datos de juego / Planetas
-   ============================== */
-const planetas = [
-  // 1) Seguro
-  { nombre: "mundoprimaria.com", candado: true,  popups: 0, respuestaCorrecta: "aterrizar" },
-  // 2) Peligroso
-  { nombre: "juegosgratis123.net", candado: false, popups: 3, respuestaCorrecta: "peligroso" },
-  // 3) Engañoso (parecido a real)
-  { nombre: "youtubekids.co", candado: true, popups: 0, respuestaCorrecta: "peligroso" },
-  // 4) Dudoso (parece bien, pero un pop-up sospechoso)
-  { nombre: "lecturascolar.mx", candado: true, popups: 1, respuestaCorrecta: "alerta" },
-  // 5) Seguro
-  { nombre: "bibliotecaescolar.gob.mx", candado: true, popups: 0, respuestaCorrecta: "aterrizar" },
-  // 6) Peligroso
-  { nombre: "ganapremios.click", candado: false, popups: 4, respuestaCorrecta: "peligroso" },
-];
-
-let indice = 0;
-let escaneado = false;
-let cristales = 0;
-let energia = 100;
-let aciertos = 0;
-const totalPlanetas = planetas.length;
-
-/* ==============================
-   Utilidades de voz (Speech)
-   ============================== */
-const voiceToggle = document.getElementById('voiceToggle');
-function speak(text){
-  if(!voiceToggle.checked) return;
-  try{
-    // Cancela cualquier lectura anterior para evitar solapamientos
-    speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'es-MX';
-    utter.rate = 1.0;
-    utter.pitch = 1.0;
-    speechSynthesis.speak(utter);
-  }catch(e){}
-}
-function announce(text){
-  const live = document.getElementById('live');
-  live.textContent = text;
-  speak(text);
-}
-
-/* ==============================
-   DOM referencias
-   ============================== */
-const planetEl = document.getElementById('planet');
-const shieldFill = document.getElementById('shieldFill');
-const shieldPct = document.getElementById('shieldPct');
-const crystalsEl = document.getElementById('crystals');
-const progressEl = document.getElementById('progress');
-const totalEl = document.getElementById('total');
-
-const dominioTxt = document.getElementById('dominioTxt');
-const candadoTxt = document.getElementById('candadoTxt');
-const popTxt = document.getElementById('popTxt');
-
-const scanBtn = document.getElementById('scanBtn');
-const landBtn = document.getElementById('landBtn');
-const dangerBtn = document.getElementById('dangerBtn');
-const alertBtn = document.getElementById('alertBtn');
-
-const fichaOverlay = document.getElementById('fichaOverlay');
-const fichaBody = document.getElementById('fichaBody');
-const closeFicha = document.getElementById('closeFicha');
-
-const resultOverlay = document.getElementById('resultOverlay');
-const resultTitle = document.getElementById('resultTitle');
-const resultBody = document.getElementById('resultBody');
-const nextBtn = document.getElementById('nextBtn');
-
-const endOverlay = document.getElementById('endOverlay');
-const endTitle = document.getElementById('endTitle');
-const endBody = document.getElementById('endBody');
-
-const attackArea = document.getElementById('attackArea');
-
-/* ==============================
-   Inicialización
-   ============================== */
-function init(){
-  totalEl.textContent = totalPlanetas;
-  actualizarEscudo(0);
-  crystalsEl.textContent = cristales;
-  progressEl.textContent = 0;
-  mostrarPlaneta(); // muestra el primer planeta visualmente
-  announce("¡Bienvenido, Capitán! Pulsa Escanear Planeta para ver sus señales.");
-  // Pre-registro SW para offline
-  registerInlineServiceWorker();
-}
-document.addEventListener('DOMContentLoaded', init);
-
-/* ==============================
-   Mostrar un planeta (visual + reset de UI)
-   ============================== */
-/** Muestra el planeta actual y restablece el estado de escaneo/botones. */
-function mostrarPlaneta(){
-  escaneado = false;
-  const p = planetas[indice];
-
-  // Cambia el "color" del planeta levemente aleatorio según datos
-  const seed = (p.candado?1:0) + p.popups*2 + p.nombre.length;
-  const hue = (seed*37) % 360;
-  planetEl.style.background = `
-    radial-gradient(circle at 30% 30%, rgba(255,255,255,.25), transparent 40%),
-    radial-gradient(circle at 70% 70%, hsla(${(hue+60)%360},70%,60%,.35), transparent 60%),
-    radial-gradient(circle at 50% 50%, hsl(${hue},45%,33%), hsl(${hue},45%,22%) 60%, hsl(${hue},45%,12%) 100%)
-  `;
-
-  // Ficha rápida reseteada
-  dominioTxt.textContent = "—";
-  dominioTxt.className = "pill";
-  candadoTxt.textContent = "—";
-  candadoTxt.className = "pill";
-  popTxt.textContent = "—";
-  popTxt.className = "pill";
-
-  // Botones
-  landBtn.disabled = true;
-  dangerBtn.disabled = true;
-  alertBtn.disabled = true;
-  scanBtn.disabled = false;
-
-  // Anuncio
-  announce(`Planeta a la vista. Prepárate para escanear.`);
-}
-
-/* ==============================
-   Escaneo del planeta
-   ============================== */
-/** Muestra la ficha de datos con dominio, candado y popups. */
-function escanear(){
-  if(escaneado) { abrirFicha(); return; }
-  escaneado = true;
-  const p = planetas[indice];
-
-  // Actualiza la ficha rápida
-  dominioTxt.textContent = p.nombre;
-  dominioTxt.className = "pill " + (p.nombre.includes('.') ? "ok":"bad");
-
-  if(p.candado){
-    candadoTxt.textContent = "Candado presente";
-    candadoTxt.className = "pill ok";
-  }else{
-    candadoTxt.textContent = "Sin candado";
-    candadoTxt.className = "pill bad";
-  }
-
-  if(p.popups === 0){
-    popTxt.textContent = "0 pop-ups";
-    popTxt.className = "pill ok";
-  }else if(p.popups === 1){
-    popTxt.textContent = "1 pop-up";
-    popTxt.className = "pill warn";
-  }else{
-    popTxt.textContent = p.popups + " pop-ups";
-    popTxt.className = "pill bad";
-  }
-
-  // Habilita acciones
-  landBtn.disabled = false;
-  dangerBtn.disabled = false;
-  alertBtn.disabled = false;
-
-  // Muestra ficha detallada
-  abrirFicha();
-
-  // Mensaje de CODI
-  speak(`Escaneo completado. Revisa el dominio ${p.nombre}, el candado ${p.candado ? 'está' : 'no está'} presente y ${p.popups} ventanas emergentes detectadas.`);
-}
-
-/** Abre overlay con la ficha detallada. */
-function abrirFicha(){
-  const p = planetas[indice];
-  const verde = (txt)=>`<span class="pill ok">${txt}</span>`;
-  const rojo = (txt)=>`<span class="pill bad">${txt}</span>`;
-  const ambar = (txt)=>`<span class="pill warn">${txt}</span>`;
-
-  fichaBody.innerHTML = `
-    <div class="grid2">
-      <div class="data-card">
-        <h4 class="ficha-title">Dominio / Nombre</h4>
-        <div class="data-row"><strong>${p.nombre}</strong> ${(p.nombre.match(/kids|gob|primaria|mundo|biblioteca/i)) ? verde('conocido') : ambar('revisar')}</div>
-        <p class="hint">Señal Verde: conocido y bien escrito. Señal Roja: raro o mal escrito.</p>
-      </div>
-      <div class="data-card">
-        <h4 class="ficha-title">Candado</h4>
-        <div class="data-row">${p.candado ? verde('Candado presente 🔒') : rojo('Sin candado 🔓')}</div>
-        <p class="hint">El candado indica conexión segura, pero aún debes evaluar todo.</p>
-      </div>
-      <div class="data-card">
-        <h4 class="ficha-title">Pop-ups</h4>
-        <div class="data-row">
-          ${p.popups===0 ? verde('Sin pop-ups') : p.popups===1 ? ambar('1 pop-up sospechoso') : rojo(p.popups+' pop-ups')}
-        </div>
-        <p class="hint">Pop-ups = posible trampa de Piratas Robadatos.</p>
-      </div>
-      <div class="data-card">
-        <h4 class="ficha-title">Recuerda</h4>
-        <div class="data-row"><strong>Regla:</strong> <span class="pill warn">Si hay una sola Señal Roja, no aterrices y reporta.</span></div>
-      </div>
-    </div>
-  `;
-  fichaOverlay.classList.add('active');
-}
-
-/* ==============================
-   Decidir acción
-   ============================== */
-/**
- * Procesa la decisión del jugador:
- *  action ∈ {"aterrizar","peligroso","alerta"}
- */
-function decidir(action){
-  if(!escaneado) { announce("Primero escanea el planeta."); return; }
-  const p = planetas[indice];
-  const correcta = p.respuestaCorrecta;
-  const acierto = action === correcta;
-
-  aplicarFeedback(action, acierto, p);
-}
-
-/* ==============================
-   Feedback y animaciones
-   ============================== */
-/**
- * Muestra feedback visual, sonoro y efectos (incluye mini-juego si hay error grave).
- * type es la acción tomada. acierto es boolean. p es el planeta actual.
- */
-function aplicarFeedback(type, acierto, p){
-  let msg = "";
-  let extra = "";
-  let color = "#7c5cff";
-  let reduce = 0;
-  resultBody.innerHTML = "";
-
-  if(acierto){
-    if(type === "aterrizar"){
-      msg = "¡Aterrizaje perfecto, Capitán! ¡Tus escáneres no fallan!";
-      color = "#2dd36f";
-      cristales += 1;
-      aciertos += 1;
-      crystalsEl.textContent = cristales;
-      // animación sutil de aterrizaje (mover nave)
-      animarNave("land");
-      speak(msg);
-      resultBody.innerHTML = `
-        <div class="medal">
-          <div>🟢 <strong>Planeta seguro</strong></div>
-          <div>Has recuperado un <em>Cristal de Conocimiento</em> 💎</div>
-        </div>
-      `;
-    }else if(type === "peligroso"){
-      msg = "¡Buena decisión! ¡Evitaste una trampa!";
-      color = "#2dd36f";
-      aciertos += 1;
-      animarNave("escape");
-      speak(msg);
-      resultBody.innerHTML = `
-        <div class="medal">
-          <div>🔴 <strong>Señales rojas detectadas</strong></div>
-          <div>La nave coloca una baliza de advertencia y se aleja.</div>
-        </div>
-      `;
-    }else if(type === "alerta"){
-      msg = "Buena llamada, Capitán. Ante la duda, pedir ayuda es lo más seguro.";
-      color = "#ffd166";
-      aciertos += 1;
-      cristales += 1; // puntos extra por pedir ayuda
-      crystalsEl.textContent = cristales;
-      speak(msg);
-      resultBody.innerHTML = `
-        <div class="medal">
-          <div>🚨 <strong>Alerta enviada</strong></div>
-          <div>+1 punto extra por actuar con precaución.</div>
-        </div>
-      `;
-    }
-  }else{
-    // Error
-    if(type === "aterrizar"){
-      msg = "¡Emboscada! ¡Las señales rojas no mentían!";
-      color = "#ff4d4f";
-      speak(msg);
-      // Mini-juego rápido para esquivar/cerrar pop-ups
-      iniciarAtaquePopups(() => {
-        // éxito defensivo
-        reduce = 15;
-        extra = "¡Defensa rápida! Pérdida reducida de energía.";
-        finalizarFeedback(msg, color, reduce, extra);
-      }, () => {
-        // fracaso defensivo
-        reduce = 30;
-        extra = "Los pop-ups golpearon el escudo. Energía disminuida.";
-        finalizarFeedback(msg, color, reduce, extra);
-      });
-      return; // se finalizará desde el mini-juego
-    }else{
-      // Marcó peligroso cuando era seguro, o pulsó alerta sin duda real
-      msg = "Mmm… decisión imprecisa. Vamos a revisar las señales con calma.";
-      color = "#ffd166";
-      reduce = 5; // pequeño costo de tiempo/energía
-      speak(msg);
-      resultBody.innerHTML = `
-        <div class="medal">
-          <div>🟠 <strong>Decisión no óptima</strong></div>
-          <div>Revisa: dominio correcto, candado y pop-ups. ¡Tú puedes!</div>
-        </div>
-      `;
-    }
-  }
-
-  finalizarFeedback(msg, color, reduce, extra);
-}
-
-/** Aplica el cierre del feedback, ajusta escudo, progreso y muestra overlay. */
-function finalizarFeedback(msg, color, reduce, extra=""){
-  if(reduce>0) actualizarEscudo(-reduce);
-
-  resultTitle.textContent = "Informe de CODI";
-  resultTitle.style.color = color;
-  if(extra){
-    const p = document.createElement('p');
-    p.style.color = '#c6d6ff';
-    p.style.marginTop = '6px';
-    p.textContent = extra;
-    resultBody.appendChild(p);
-  }
-
-  resultOverlay.classList.add('active');
-}
-
-/** Pequeñas animaciones de la nave */
-function animarNave(kind){
-  const ship = document.querySelector('.ship');
-  ship.classList.add('thrust');
-  if(kind === "land"){
-    ship.animate([{transform:'translate(0,0)'},{transform:'translate(-40px,40px)'}],{duration:700, easing:'ease-in-out'});
-  }else if(kind === "escape"){
-    ship.animate([{transform:'translate(0,0)'},{transform:'translate(40px,-20px)'}],{duration:600, easing:'ease-in-out'});
-  }
-  setTimeout(()=>ship.classList.remove('thrust'), 800);
-}
-
-/* ==============================
-   Escudo / Energía
-   ============================== */
-/** Actualiza el escudo (porcentaje) y el HUD. delta puede ser negativo o positivo. */
-function actualizarEscudo(delta){
-  energia = Math.max(0, Math.min(100, energia + delta));
-  shieldFill.style.width = energia + "%";
-  shieldPct.textContent = energia + "%";
-  if(energia <= 0){
-    terminar(false);
-  }
-}
-
-/* ==============================
-   Progreso / Siguiente planeta
-   ============================== */
-function siguientePlaneta(){
-  indice++;
-  progressEl.textContent = Math.min(indice, totalPlanetas);
-  if(indice >= totalPlanetas){
-    terminar(true);
-  }else{
-    mostrarPlaneta();
-  }
-}
-
-/** Termina juego con victoria o derrota */
-function terminar(victoria){
-  endOverlay.classList.add('active');
-  if(victoria && energia>0 && aciertos >= totalPlanetas){
-    endTitle.textContent = "¡Victoria Galáctica!";
-    endBody.innerHTML = `
-      <div class="medal">
-        <div style="font-size:48px">🏅</div>
-        <div>Analizaste correctamente todos los planetas y mantuviste la nave segura.</div>
-        <div><strong>Medalla del Alto Mando Galáctico</strong> para el Capitán de “La Curiosidad”.</div>
-      </div>
-    `;
-    speak("¡Victoria! Recibes la Medalla del Alto Mando Galáctico. Excelente navegación crítica.");
-  }else{
-    endTitle.textContent = "Misión en pausa";
-    endBody.innerHTML = `
-      <div class="medal">
-        <div style="font-size:42px">🛡️</div>
-        <div>La energía del escudo llegó a cero o hubo demasiados errores.</div>
-        <div>Regresa a base y repasa las lecciones con CODI. ¡Tú puedes!</div>
-      </div>
-    `;
-    speak("Escudo en cero. Regresemos a base y repasemos. La práctica te hará invencible.");
-  }
-}
-
-/* ==============================
-   Mini-juego: ataque de pop-ups
-   ============================== */
-/**
- * Lanza 3-4 popups que caen. El jugador debe cerrar al menos 3 antes de que lleguen al fondo.
- * onSuccess y onFail son callbacks.
- */
-function iniciarAtaquePopups(onSuccess, onFail){
-  attackArea.innerHTML = "";
-  attackArea.setAttribute('aria-hidden','false');
-  attackArea.style.display = 'block';
-
-  const count = 4;
-  let cerrados = 0;
-  let finalizados = 0;
-
-  for(let i=0;i<count;i++){
-    const div = document.createElement('div');
-    div.className = 'popup';
-    div.style.left = Math.random()*70 + 5 + '%';
-    div.style.top = '-120px';
-    div.style.animationDuration = (5 + Math.random()*2) + 's';
-    div.innerHTML = `
-      <div class="title">¡PREMIO!</div>
-      <div class="body">Has ganado un celular… ¡solo haz clic aquí! 🙄</div>
-      <button class="close" aria-label="Cerrar pop-up">✕</button>
-    `;
-    attackArea.appendChild(div);
-
-    // Cerrar con el botón
-    div.querySelector('.close').addEventListener('click', (e)=>{
-      e.stopPropagation();
-      if(div._closed) return;
-      div._closed = true;
-      cerrados++;
-      div.remove();
-      checkEnd();
-    });
-
-    // Si termina la animación y no se cerró, cuenta como fallo
-    div.addEventListener('animationend', ()=>{
-      finalizados++;
-      checkEnd();
-    });
-  }
-
-  function checkEnd(){
-    // Finaliza cuando todos terminaron su animación o fueron cerrados
-    if(attackArea.querySelectorAll('.popup').length === 0 || finalizados >= count){
-      setTimeout(()=>{
-        attackArea.style.display = 'none';
-        attackArea.setAttribute('aria-hidden','true');
-        (cerrados >= 3 ? onSuccess : onFail)();
-      }, 200);
-    }
-  }
-}
-
-/* ==============================
-   Eventos UI
-   ============================== */
-scanBtn.addEventListener('click', escanear);
-landBtn.addEventListener('click', ()=>decidir('aterrizar'));
-dangerBtn.addEventListener('click', ()=>decidir('peligroso'));
-alertBtn.addEventListener('click', ()=>decidir('alerta'));
-
-closeFicha.addEventListener('click', ()=>fichaOverlay.classList.remove('active'));
-nextBtn.addEventListener('click', ()=>{
-  resultOverlay.classList.remove('active');
-  // Avanza progreso tras cada decisión
-  progressEl.textContent = indice+1;
-  siguientePlaneta();
-});
-
-/* Soporte teclado */
-document.addEventListener('keydown', (e)=>{
-  if(e.key === 's' || e.key === 'S'){ e.preventDefault(); scanBtn.click(); }
-  if(e.key === 'l' || e.key === 'L'){ e.preventDefault(); if(!landBtn.disabled) landBtn.click(); }
-  if(e.key === 'x' || e.key === 'X'){ e.preventDefault(); if(!dangerBtn.disabled) dangerBtn.click(); }
-  if(e.key === 'a' || e.key === 'A'){ e.preventDefault(); if(!alertBtn.disabled) alertBtn.click(); }
-  if(e.key === 'Escape'){
-    fichaOverlay.classList.remove('active');
-    resultOverlay.classList.remove('active');
-  }
-});
-
-/* ==============================
-   Service Worker inline (offline)
-   ============================== */
-function registerInlineServiceWorker(){
-  if(!('serviceWorker' in navigator)) return;
-  const swCode = `
-    const CACHE = 'astro-navegantes-v1';
-    self.addEventListener('install', (e)=>{
-      e.waitUntil((async()=>{
-        const cache = await caches.open(CACHE);
-        // Cachea la página misma
-        await cache.addAll(['./']);
-        self.skipWaiting();
-      })());
-    });
-    self.addEventListener('activate', (e)=> e.waitUntil(self.clients.claim()));
-    self.addEventListener('fetch', (e)=>{
-      e.respondWith((async()=>{
-        const cached = await caches.match(e.request, {ignoreSearch:true});
-        if(cached) return cached;
-        try{
-          const res = await fetch(e.request);
-          return res;
-        }catch{
-          return cached || Response.error();
+        <div id="feedback-overlay" class="screen hidden" role="alertdialog"><div id="feedback-box"><p id="feedback-text"></p><button id="continue-btn" class="btn btn-primary">Continuar</button></div></div>
+        <div id="minigame-overlay" class="screen hidden"><div id="minigame-info"><h3>¡EMBOSCADA! ¡ESQUIVA LOS ASTEROIDES-POPUP!</h3><p id="minigame-timer">10</p></div><canvas id="minigame-canvas"></canvas></div>
+        <div id="end-game-screen" class="screen hidden"><h2 id="end-game-title"></h2><p id="end-game-message"></p><button id="restart-btn" class="btn btn-primary">Jugar de Nuevo</button></div>
+    </main>
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const planets = [
+            { name: "mundoprimaria.com", hasLock: true, popups: 0, correctAction: "land", color: "radial-gradient(circle, #4CAF50, #2E7D32)" },
+            { name: "juegosgratis123.net", hasLock: false, popups: 3, correctAction: "mark-danger", color: "radial-gradient(circle, #f44336, #b71c1c)" },
+            { name: "youtubekids.co", hasLock: true, popups: 0, correctAction: "mark-danger", color: "radial-gradient(circle, #9c27b0, #6a1b9a)" },
+            { name: "nasa-kids.gov", hasLock: true, popups: 1, correctAction: "alert", color: "radial-gradient(circle, #2196F3, #1565C0)" },
+            { name: "DiscoveryKids.com", hasLock: true, popups: 0, correctAction: "land", color: "radial-gradient(circle, #FFC107, #FFA000)" },
+            { name: "robloks.com", hasLock: true, popups: 2, correctAction: "mark-danger", color: "radial-gradient(circle, #795548, #4E342E)" }
+        ];
+        let currentPlanetIndex = 0, shieldEnergy = 100, gameInProgress = false;
+        const introScreen = document.getElementById('intro-screen'), gameView = document.getElementById('game-view'), uiContainer = document.getElementById('ui-container'), spaceship = document.getElementById('spaceship'), planetDisplay = document.getElementById('planet-display'), alertBtn = document.getElementById('alert-btn'), shieldBar = document.getElementById('shield-bar'), progressCounter = document.getElementById('progress-counter'), scanBtn = document.getElementById('scan-btn'), dataCard = document.getElementById('data-card'), domainData = document.getElementById('domain-data'), lockData = document.getElementById('lock-data'), popupData = document.getElementById('popup-data'), landBtn = document.getElementById('land-btn'), markDangerBtn = document.getElementById('mark-danger-btn'), feedbackOverlay = document.getElementById('feedback-overlay'), feedbackText = document.getElementById('feedback-text'), continueBtn = document.getElementById('continue-btn'), endGameScreen = document.getElementById('end-game-screen'), endGameTitle = document.getElementById('end-game-title'), endGameMessage = document.getElementById('end-game-message'), startBtn = document.getElementById('start-btn'), restartBtn = document.getElementById('restart-btn');
+        const minigameOverlay = document.getElementById('minigame-overlay'), minigameCanvas = document.getElementById('minigame-canvas'), minigameTimerDisplay = document.getElementById('minigame-timer'), ctx = minigameCanvas.getContext('2d');
+        let minigameActive = false, minigameLoopId, minigameTimerId;
+        const synth = window.speechSynthesis;
+        function hablar(text) { if (synth.speaking) synth.cancel(); if (text !== '') { const u = new SpeechSynthesisUtterance(text); u.lang = 'es-ES'; u.pitch = 1.2; u.rate = 1.1; synth.speak(u); } }
+        function initGame() { currentPlanetIndex = 0, shieldEnergy = 100, gameInProgress = false; if (synth.speaking) synth.cancel(); introScreen.classList.remove('hidden'); gameView.classList.add('hidden'); uiContainer.classList.add('hidden'); endGameScreen.classList.add('hidden'); minigameOverlay.classList.add('hidden'); actualizarEscudo(0); progressCounter.textContent = `0 / ${planets.length}`; const spaceBg = document.getElementById('space-background'); spaceBg.innerHTML = ''; for (let i = 0; i < 100; i++) { const star = document.createElement('div'); star.className = 'star'; star.style.width = `${Math.random() * 3}px`; star.style.height = star.style.width; star.style.top = `${Math.random() * 100}%`; star.style.left = `${Math.random() * 100}%`; star.style.animationDelay = `${Math.random() * 2}s`; spaceBg.appendChild(star); } setTimeout(() => hablar("¡Hola, Capitán! Soy CODI. Nuestra misión es explorar la Web-Galaxia. Si ves una señal roja, no aterrices. ¡Presiona el botón para comenzar!"), 500); }
+        function startGame() { if (synth.speaking) synth.cancel(); introScreen.classList.add('hidden'); gameView.classList.remove('hidden'); uiContainer.classList.remove('hidden'); gameInProgress = true; mostrarPlaneta(); hablar("¡Misión iniciada! Primer planeta a la vista. Proceda a escanear."); }
+        function mostrarPlaneta() { if (currentPlanetIndex >= planets.length) return; const p = planets[currentPlanetIndex]; planetDisplay.style.background = p.color; planetDisplay.setAttribute('aria-label', `Planeta ${p.name}`); dataCard.classList.remove('visible'); scanBtn.disabled = false; landBtn.disabled = true; markDangerBtn.disabled = true; alertBtn.disabled = false; setTimeout(() => { domainData.textContent = "---"; lockData.textContent = "---"; popupData.textContent = "---"; }, 500); progressCounter.textContent = `${currentPlanetIndex} / ${planets.length}`; }
+        function escanear() { if (!gameInProgress) return; scanBtn.disabled = true; hablar("Escaneo completado."); const p = planets[currentPlanetIndex]; domainData.textContent = p.name; lockData.innerHTML = p.hasLock ? 'Presente 🔒 <span class="green">(Seguro)</span>' : 'Ausente 🔓 <span class="red">(Peligro)</span>'; popupData.innerHTML = p.popups === 0 ? 'Ninguno ✨ <span class="green">(Limpio)</span>' : `${p.popups} detectados 💣 <span class="red">(¡Alerta!)</span>`; dataCard.classList.add('visible'); landBtn.disabled = false; markDangerBtn.disabled = false; }
+        function decidir(playerChoice) { if (!gameInProgress) return; landBtn.disabled = true; markDangerBtn.disabled = true; alertBtn.disabled = true; const p = planets[currentPlanetIndex]; const isCorrect = playerChoice === p.correctAction; aplicarFeedback(isCorrect, playerChoice, p); }
+        function aplicarFeedback(isCorrect, choice, planeta) {
+            if (isCorrect) { let msg = ""; switch (choice) { case 'land': msg = "¡Aterrizaje perfecto! Este planeta es seguro."; spaceship.style.transform = 'translate(150%, -80%) scale(0.5) rotate(0deg)'; break; case 'mark-danger': msg = "¡Buena decisión! Has identificado una trampa."; spaceship.style.transform = 'translateX(-50px) rotate(-45deg)'; break; case 'alert': msg = "¡Excelente llamada! Ante la duda, es mejor pedir ayuda."; break; } hablar(msg); mostrarFeedback(msg); }
+            else { if (choice === 'land') { hablar("¡Alerta! ¡Es una trampa! ¡Prepara maniobras evasivas!"); startMinigame(); } else { let msg = ""; if (choice === 'mark-danger') { msg = `¡Cuidado, Capitán! El planeta ${planeta.name} era seguro.`; actualizarEscudo(-10); } if (choice === 'alert') { msg = `Mmm, Capitán, creo que podíamos decidir con los datos.`; actualizarEscudo(-5); } hablar(msg); mostrarFeedback(msg); } }
         }
-      })());
+        function mostrarFeedback(message) { feedbackText.textContent = message; feedbackOverlay.classList.remove('hidden'); }
+        function siguientePlaneta() { feedbackOverlay.classList.add('hidden'); spaceship.style.transform = 'translateY(0) rotate(-30deg)'; if (shieldEnergy <= 0) { endGame(false); return; } currentPlanetIndex++; if (currentPlanetIndex >= planets.length) { endGame(true); } else { mostrarPlaneta(); } }
+        function actualizarEscudo(change) { shieldEnergy += change; if (shieldEnergy > 100) shieldEnergy = 100; if (shieldEnergy < 0) shieldEnergy = 0; shieldBar.style.width = `${shieldEnergy}%`; if (shieldEnergy <= 25) shieldBar.style.backgroundColor = 'var(--color-rojo)'; else if (shieldEnergy <= 60) shieldBar.style.backgroundColor = 'var(--color-amarillo)'; else shieldBar.style.backgroundColor = 'var(--color-verde)'; }
+        function endGame(isVictory) { gameInProgress = false; gameView.classList.add('hidden'); uiContainer.classList.add('hidden'); let msg; if (isVictory) { endGameTitle.textContent = "🏆 ¡Misión Cumplida! 🏆"; msg = "¡Felicidades! Has navegado la Web-Galaxia como un experto. ¡Observar, escanear y pensar, es el secreto para navegar!"; } else { endGameTitle.textContent = "🛡️ ¡Escudos Agotados! 🛡️"; msg = "Debemos regresar a la base. ¡Un buen capitán aprende de cada viaje! Vamos a intentarlo de nuevo."; } endGameMessage.textContent = msg; hablar(msg); endGameScreen.classList.remove('hidden'); }
+        
+        let player, asteroids;
+        function checkCollision(obj1, obj2) { return obj1.x < obj2.x + obj2.size && obj1.x + obj1.size > obj2.x && obj1.y < obj2.y + obj2.size && obj1.y + obj1.size > obj2.y; }
+        function startMinigame() {
+            minigameActive = true; minigameOverlay.classList.remove('hidden');
+            minigameCanvas.width = minigameOverlay.clientWidth * 0.9; minigameCanvas.height = minigameOverlay.clientHeight * 0.9;
+            player = { x: minigameCanvas.width / 2, y: minigameCanvas.height - 60, size: 40, dragging: false };
+            asteroids = [];
+            const handleMove = (e) => { if(player.dragging) { const rect = minigameCanvas.getBoundingClientRect(); let newX = (e.clientX || e.touches[0].clientX) - rect.left - player.size / 2; let newY = (e.clientY || e.touches[0].clientY) - rect.top - player.size / 2; player.x = Math.max(0, Math.min(newX, minigameCanvas.width - player.size)); player.y = Math.max(0, Math.min(newY, minigameCanvas.height - player.size)); }};
+            const startDrag = (e) => { player.dragging = true; handleMove(e); }; const endDrag = () => { player.dragging = false; };
+            minigameCanvas.addEventListener('mousedown', startDrag); minigameCanvas.addEventListener('mouseup', endDrag); minigameCanvas.addEventListener('mousemove', handleMove);
+            minigameCanvas.addEventListener('touchstart', startDrag, {passive: true}); minigameCanvas.addEventListener('touchend', endDrag); minigameCanvas.addEventListener('touchmove', handleMove, {passive: true});
+            let timeLeft = 10; minigameTimerDisplay.textContent = timeLeft;
+            minigameTimerId = setInterval(() => { timeLeft--; minigameTimerDisplay.textContent = timeLeft; if (timeLeft <= 0) { endMinigame(true); } }, 1000);
+            minigameLoop();
+        }
+        function endMinigame(isSuccess) {
+            if (!minigameActive) return;
+            minigameActive = false; clearInterval(minigameTimerId); cancelAnimationFrame(minigameLoopId);
+            let feedbackMsg = "";
+            if (isSuccess) {
+                feedbackMsg = "¡Uf, eso estuvo cerca! Lograste esquivar la emboscada. ¡Tu habilidad de pilotaje nos salvó! Sigamos, pero con más cuidado.";
+                hablar("Maniobra evasiva completada con éxito. Escudos intactos.");
+            } else {
+                feedbackMsg = "¡IMPACTO! Un asteroide-popup nos ha golpeado. Los escudos han recibido daño, pero pudimos escapar. ¡Las señales rojas nunca mienten!";
+                hablar("¡Impacto detectado! Daño crítico en los escudos.");
+                actualizarEscudo(-34);
+            }
+            setTimeout(() => { minigameOverlay.classList.add('hidden'); mostrarFeedback(feedbackMsg); }, 800);
+        }
+        function minigameLoop() {
+            if (!minigameActive) return;
+            ctx.clearRect(0, 0, minigameCanvas.width, minigameCanvas.height);
+            if (Math.random() < 0.1) {
+                asteroids.push({
+                    x: Math.random() * minigameCanvas.width,
+                    y: -30,
+                    size: Math.random() * 20 + 20,
+                    // *** CAMBIO APLICADO AQUÍ: Velocidad reducida al 50% ***
+                    speedY: Math.random() * 1.5 + 1,
+                });
+            }
+            for (let i = asteroids.length - 1; i >= 0; i--) {
+                const a = asteroids[i]; a.y += a.speedY;
+                ctx.font = `${a.size}px serif`; ctx.fillText('💣', a.x, a.y);
+                if (a.y > minigameCanvas.height + a.size) { asteroids.splice(i, 1); }
+                if (checkCollision(player, a)) {
+                    ctx.font = `60px serif`; ctx.fillText('💥', player.x - 10, player.y + 10);
+                    endMinigame(false);
+                    return;
+                }
+            }
+            ctx.font = `${player.size}px serif`; ctx.fillText('🚀', player.x, player.y);
+            minigameLoopId = requestAnimationFrame(minigameLoop);
+        }
+        startBtn.addEventListener('click', startGame); restartBtn.addEventListener('click', initGame);
+        scanBtn.addEventListener('click', escanear); landBtn.addEventListener('click', () => decidir('land'));
+        markDangerBtn.addEventListener('click', () => decidir('mark-danger')); alertBtn.addEventListener('click', () => decidir('alert'));
+        continueBtn.addEventListener('click', siguientePlaneta);
+        document.addEventListener('keydown', (e) => { if (!gameInProgress || !uiContainer.classList.contains('hidden')) return; switch(e.key.toLowerCase()){ case 'e': if (!scanBtn.disabled) scanBtn.click(); break; case 'a': if (!landBtn.disabled) landBtn.click(); break; case 'p': if (!markDangerBtn.disabled) markDangerBtn.click(); break; case 'h': if (!alertBtn.disabled) alertBtn.click(); break; } });
+        initGame();
     });
-  `;
-  const blob = new Blob([swCode], {type:'text/javascript'});
-  const swUrl = URL.createObjectURL(blob);
-  navigator.serviceWorker.register(swUrl).catch(()=>{});
-}
-</script>
+    </script>
 </body>
 </html>
